@@ -64,8 +64,8 @@ Source: https://github.com/Vauzi-17/710/commit/a95571fa8a80968c79f2dbe8b13f224b6
 -   return true;
  }
  
- template <chip CHIP>
-@@ -592,16 +548,9 @@
+ /* GMEM can't hold a tile of more than usable_gmem_size_gmem / (cpp * layers)
+@@ -614,16 +570,9 @@
                        pCreateInfo->mipLevels, device->use_z24uint_s8uint))
        ubwc_enabled = false;
  
@@ -85,7 +85,7 @@ Source: https://github.com/Vauzi-17/710/commit/a95571fa8a80968c79f2dbe8b13f224b6
      */
     if ((pCreateInfo->flags & VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT) &&
         !vk_format_is_depth_or_stencil(image->vk.format)) {
-@@ -627,40 +576,12 @@
+@@ -649,40 +598,12 @@
              }
              ubwc_enabled = false;
              force_linear_tile = true;
