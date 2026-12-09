@@ -191,7 +191,7 @@ from pathlib import Path
 commit, header_version, min_api, output = sys.argv[1:]
 meta = {
     "schemaVersion": 1,
-    "name": "Turnip v27.0.0-R3",
+    "name": "Turnip v27.0.0-R3custom",
     "description": f"Mesa {commit}",
     "author": "StevenMXZ",
     "packageVersion": "R2",
