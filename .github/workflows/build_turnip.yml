@@ -2,6 +2,30 @@ name: Build Turnip Unified Android
 
 on:
   workflow_dispatch:
+    inputs:
+      mesa_commit:
+        description: "Mã commit / nhánh / !MR của Mesa (để trống = kéo Mesa main mới nhất)"
+        required: false
+        default: ""
+        type: string
+      extra_mrs:
+        description: "Gộp thêm Merge Request từ GitLab Mesa, cách nhau dấu cách (VD: 47305)"
+        required: false
+        default: ""
+        type: string
+      version_tag:
+        description: "Nhãn tên phiên bản driver (hiển thị trong meta.json & tên ZIP)"
+        required: false
+        default: "v27.0.0-R3custom"
+        type: string
+      publish_release:
+        description: "Tự động xuất bản ra mục Releases của GitHub sau khi build xong"
+        required: false
+        default: true
+        type: boolean
+  # Bỏ dấu # ở 2 dòng dưới nếu muốn GitHub tự động kéo Mesa mới định kỳ vào 07:00 sáng Thứ Hai hàng tuần (giờ VN):
+  # schedule:
+  #   - cron: "0 0 * * 1"
 
 permissions:
   contents: write
@@ -10,33 +34,94 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      NDKVER: android-ndk-r29
+      NDK_CACHE_DIR: ${{ runner.temp }}/android-ndk-cache
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install dependencies
+
+      - name: Cache Android NDK (${{ env.NDKVER }})
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.NDK_CACHE_DIR }}/${{ env.NDKVER }}
+          key: android-ndk-linux-x64-${{ env.NDKVER }}
+
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build unzip flex bison git perl python3-pip glslang-tools curl zip
-          pip3 install --break-system-packages meson mako
-      - name: Build driver
-        run: bash build_turnip.sh
-      - uses: actions/upload-artifact@v4
+          sudo apt-get install -y ninja-build unzip flex bison git perl python3-pip glslang-tools curl zip patch
+          pip3 install --break-system-packages meson mako packaging pyyaml
+
+      - name: Build Turnip driver
+        env:
+          MESA_COMMIT: ${{ inputs.mesa_commit || '' }}
+          EXTRA_MESA_MRS: ${{ inputs.extra_mrs || '' }}
+          VERSION_TAG: ${{ inputs.version_tag || 'v27.0.0-R3custom' }}
+          AUTHOR_NAME: ${{ github.repository_owner }}
+        run: |
+          bash build_turnip.sh
+          cat turnip_workdir/build_info.env >> "$GITHUB_ENV"
+
+      - name: Upload ZIP to Actions Artifacts
         id: upload
         continue-on-error: true
+        uses: actions/upload-artifact@v4
         with:
-          name: Turnip-v27.0.0-R3
-          path: turnip_workdir/Turnip_v27.0.0-R3.zip
+          name: Turnip-${{ env.BUILD_DATE }}-${{ env.MESA_SHORT }}
+          path: ${{ env.ZIP_PATH }}
           if-no-files-found: error
-      - name: Save ZIP in a private draft if artifact upload fails
-        if: steps.upload.outcome == 'failure'
+
+      - name: Write Build Summary
+        run: |
+          {
+            echo "### Build Turnip thành công!"
+            echo ""
+            echo "| Thông tin | Giá trị |"
+            echo "| :--- | :--- |"
+            echo "| **File đóng gói** | \`${ZIP_NAME}\` |"
+            echo "| **Mesa Version** | \`${MESA_VER}\` |"
+            echo "| **Mesa Commit** | [\`${MESA_SHORT}\`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/${MESA_SHA}) |"
+            echo "| **Vulkan Header** | \`Vulkan ${VK_VERSION}\` |"
+            echo "| **Extra GitLab MRs** | \`${EXTRA_MESA_MRS:-Không có}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish_release == true || github.event_name == 'schedule' || steps.upload.outcome == 'failure' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          IS_PUBLIC_RELEASE: ${{ inputs.publish_release == true || github.event_name == 'schedule' }}
         run: |
-          archive=turnip_workdir/Turnip_v27.0.0-R3.zip
-          unzip -tq "$archive"
-          release_url=$(gh release create "ci-turnip-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
-            "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "Turnip R3 build ${GITHUB_RUN_NUMBER}" \
-            --notes "GitHub Actions could not store the build artifact. This draft contains the ZIP from the build.")
-          printf '[Download the ZIP from the draft release](%s)\n' "$release_url" >> "$GITHUB_STEP_SUMMARY"
+          unzip -tq "$ZIP_PATH"
+          tag_name="custom-${BUILD_DATE}-${MESA_SHORT}-run${GITHUB_RUN_NUMBER}"
+          title="Turnip ${{ inputs.version_tag || 'v27.0.0-R3custom' }} (Mesa ${MESA_SHORT} - ${BUILD_DATE})"
+
+          notes_file="$(mktemp)"
+          {
+            echo "Build tự động từ mã nguồn upstream Mesa: https://gitlab.freedesktop.org/mesa/mesa"
+            echo ""
+            echo "- **Mesa Commit:** [${MESA_SHA}](https://gitlab.freedesktop.org/mesa/mesa/-/commit/${MESA_SHA})"
+            echo "- **Mesa Version:** \`${MESA_VER}\`"
+            echo "- **Vulkan Version:** \`${VK_VERSION}\`"
+            if [ -n "${{ inputs.extra_mrs }}" ]; then
+              echo "- **Cherry-picked GitLab MRs:** \`${{ inputs.extra_mrs }}\`"
+            fi
+            echo "- **Hỗ trợ Unified:** Adreno A6xx / A7xx / A8xx (Android AdrenoTools package)"
+          } > "$notes_file"
+
+          draft_flag=()
+          if [ "$IS_PUBLIC_RELEASE" != "true" ]; then
+            draft_flag=(--draft)
+          fi
+
+          release_url=$(gh release create "$tag_name" "$ZIP_PATH" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$title" \
+            --notes-file "$notes_file" \
+            "${draft_flag[@]}")
+
+          printf '\n👉 **[Tải file ZIP trực tiếp tại trang Release](%s)**\n' "$release_url" >> "$GITHUB_STEP_SUMMARY"
