@@ -36,8 +36,7 @@ jobs:
     timeout-minutes: 90
     env:
       NDKVER: android-ndk-r29
-      NDK_CACHE_DIR: ${{ runner.temp }}/android-ndk-cache
-
+            NDK_CACHE_DIR: /home/runner/.cache/android-ndk
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
