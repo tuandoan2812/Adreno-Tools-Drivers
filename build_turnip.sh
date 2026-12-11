@@ -27,14 +27,14 @@ prepare_workdir() {
     mkdir -p "$WORKDIR"
     if [ ! -d "$WORKDIR/$NDKVER" ]; then
         log "Baixando Android NDK r29..."
-        curl -fsSL "https://dl.google.com/android/repository/${NDKVER}-linux.zip" -o "$WORKDIR/${NDKVER}-linux.zip"
+        curl -fsSL "https://google.com{NDKVER}-linux.zip" -o "$WORKDIR/${NDKVER}-linux.zip"
         unzip -q "$WORKDIR/${NDKVER}-linux.zip" -d "$WORKDIR"
     fi
 
     rm -rf "$WORKDIR/mesa"
     mkdir -p "$WORKDIR/mesa"
     git -C "$WORKDIR/mesa" init -q
-    git -C "$WORKDIR/mesa" remote add origin https://gitlab.freedesktop.org/mesa/mesa.git
+    git -C "$WORKDIR/mesa" remote add origin https://freedesktop.org
 
     if [ -n "$MESA_COMMIT" ]; then
         log "Buscando Mesa fixado em $MESA_COMMIT..."
@@ -49,8 +49,16 @@ prepare_workdir() {
 apply_patch() {
     local patch_file="$REPO_ROOT/patches/$1"
     log "Aplicando $1..."
-    git apply --check "$patch_file"
-    git apply "$patch_file"
+    if git apply --check "$patch_file" 2>/dev/null; then
+        git apply "$patch_file"
+    else
+        log "Tentando aplicar com fuzz/3way: $1..."
+        if command -v patch >/dev/null 2>&1; then
+            patch -p1 --fuzz=3 --ignore-whitespace < "$patch_file" || git apply --3way --ignore-whitespace "$patch_file"
+        else
+            git apply --3way --ignore-whitespace "$patch_file"
+        fi
+    fi
 }
 
 apply_unified_patches() {
