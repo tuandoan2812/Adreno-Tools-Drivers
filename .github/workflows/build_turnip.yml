@@ -36,7 +36,8 @@ jobs:
     timeout-minutes: 90
     env:
       NDKVER: android-ndk-r29
-            NDK_CACHE_DIR: /home/runner/.cache/android-ndk
+      NDK_CACHE_DIR: /home/runner/.cache/android-ndk
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -75,6 +76,8 @@ jobs:
           if-no-files-found: error
 
       - name: Write Build Summary
+        env:
+          INPUT_EXTRA_MRS: ${{ inputs.extra_mrs || '' }}
         run: |
           {
             echo "### Build Turnip thành công!"
@@ -85,18 +88,20 @@ jobs:
             echo "| **Mesa Version** | \`${MESA_VER}\` |"
             echo "| **Mesa Commit** | [\`${MESA_SHORT}\`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/${MESA_SHA}) |"
             echo "| **Vulkan Header** | \`Vulkan ${VK_VERSION}\` |"
-            echo "| **Extra GitLab MRs** | \`${EXTRA_MESA_MRS:-Không có}\` |"
+            echo "| **Extra GitLab MRs** | \`${INPUT_EXTRA_MRS:-Không có}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish GitHub Release
-        if: ${{ inputs.publish_release == true || github.event_name == 'schedule' || steps.upload.outcome == 'failure' }}
+        if: ${{ inputs.publish_release == true || inputs.publish_release == 'true' || github.event_name == 'schedule' || steps.upload.outcome == 'failure' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          IS_PUBLIC_RELEASE: ${{ inputs.publish_release == true || github.event_name == 'schedule' }}
+          IS_PUBLIC_RELEASE: ${{ inputs.publish_release == true || inputs.publish_release == 'true' || github.event_name == 'schedule' }}
+          INPUT_VERSION_TAG: ${{ inputs.version_tag || 'v27.0.0-R3custom' }}
+          INPUT_EXTRA_MRS: ${{ inputs.extra_mrs || '' }}
         run: |
           unzip -tq "$ZIP_PATH"
           tag_name="custom-${BUILD_DATE}-${MESA_SHORT}-run${GITHUB_RUN_NUMBER}"
-          title="Turnip ${{ inputs.version_tag || 'v27.0.0-R3custom' }} (Mesa ${MESA_SHORT} - ${BUILD_DATE})"
+          title="Turnip ${INPUT_VERSION_TAG} (Mesa ${MESA_SHORT} - ${BUILD_DATE})"
 
           notes_file="$(mktemp)"
           {
@@ -105,8 +110,8 @@ jobs:
             echo "- **Mesa Commit:** [${MESA_SHA}](https://gitlab.freedesktop.org/mesa/mesa/-/commit/${MESA_SHA})"
             echo "- **Mesa Version:** \`${MESA_VER}\`"
             echo "- **Vulkan Version:** \`${VK_VERSION}\`"
-            if [ -n "${{ inputs.extra_mrs }}" ]; then
-              echo "- **Cherry-picked GitLab MRs:** \`${{ inputs.extra_mrs }}\`"
+            if [ -n "$INPUT_EXTRA_MRS" ]; then
+              echo "- **Cherry-picked GitLab MRs:** \`${INPUT_EXTRA_MRS}\`"
             fi
             echo "- **Hỗ trợ Unified:** Adreno A6xx / A7xx / A8xx (Android AdrenoTools package)"
           } > "$notes_file"
