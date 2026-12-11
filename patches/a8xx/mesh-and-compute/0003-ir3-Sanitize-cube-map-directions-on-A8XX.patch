@@ -16,13 +16,13 @@ with zero, clamp to finite values and turn the zero vector into +Z.
  3 files changed, 64 insertions(+)
 
 diff --git a/src/freedreno/common/freedreno_dev_info.h b/src/freedreno/common/freedreno_dev_info.h
-index d0be37be..336142f6 100644
+index 5672d5af..336142f6 100644
 --- a/src/freedreno/common/freedreno_dev_info.h
 +++ b/src/freedreno/common/freedreno_dev_info.h
-@@ -483,6 +483,11 @@ struct fd_dev_info {
- 
-       /* On a750+ SUBPASS_FENCE also implicitly does CCU_RESOLVE_CLEAN */
-       bool subpass_fence_cleans_resolve;
+@@ -595,6 +595,11 @@ struct fd_dev_info {
+        * together.
+        */
+       bool has_fs_wave_pair_mode;
 +
 +      /* On a8xx sampling a cube map with a direction that has no defined
 +       * face projection (NaN, the zero vector) may hang the GPU.
@@ -35,7 +35,7 @@ diff --git a/src/freedreno/common/freedreno_devices.py b/src/freedreno/common/fr
 index 8f4f4328..2fa865de 100644
 --- a/src/freedreno/common/freedreno_devices.py
 +++ b/src/freedreno/common/freedreno_devices.py
-@@ -1462,6 +1462,7 @@ a8xx_base = GPUProps(
+@@ -1440,6 +1440,7 @@ a8xx_base = GPUProps(
          round_robin_errata = False,
          max_texel_buffer_range_elements = (1 << 29) - 1,
          max_storage_buffer_range_bytes = (1 << 31) - 1,
@@ -47,7 +47,7 @@ diff --git a/src/freedreno/ir3/ir3_nir.c b/src/freedreno/ir3/ir3_nir.c
 index df8e07b1..1937a9a1 100644
 --- a/src/freedreno/ir3/ir3_nir.c
 +++ b/src/freedreno/ir3/ir3_nir.c
-@@ -721,6 +721,61 @@ ir3_nir_min_lod_workaround(nir_shader *shader)
+@@ -753,6 +753,61 @@ ir3_nir_min_lod_workaround(nir_shader *shader)
        nir_metadata_control_flow, NULL);
  }
  
@@ -109,7 +109,7 @@ index df8e07b1..1937a9a1 100644
  void
  ir3_finalize_nir(struct ir3_compiler *compiler,
                   const struct ir3_shader_nir_options *options,
-@@ -791,6 +846,9 @@ ir3_finalize_nir(struct ir3_compiler *compiler,
+@@ -823,6 +878,9 @@ ir3_finalize_nir(struct ir3_compiler *compiler,
     NIR_PASS(_, s, ir3_nir_lower_sparse_residency);
     NIR_PASS(_, s, ir3_nir_min_lod_workaround);
  
